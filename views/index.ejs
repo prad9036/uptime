@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Uptime Dashboard</title>
+</head>
+<body>
+<h1>Uptime Dashboard</h1>
+
+<h2>Add New URL</h2>
+<form method="post" action="/add">
+  <label>URL: <input type="text" name="url" required></label><br>
+  <label>Cron Interval: <input type="text" name="interval" value="0 */5 * * *" required></label><br>
+  <small>Example: `0 */5 * * *` = every 5 hours</small><br>
+  <button type="submit">Add</button>
+</form>
+
+<h2>Tracked URLs</h2>
+<table border="1">
+  <tr>
+    <th>URL</th>
+    <th>Cron</th>
+    <th>Last Status</th>
+    <th>Last Visit</th>
+  </tr>
+  <% urls.forEach(u => { %>
+    <tr>
+      <td><%= u.url %></td>
+      <td><%= u.interval %></td>
+      <td><%= u.last_status || '-' %></td>
+      <td><%= u.last_visit || '-' %></td>
+    </tr>
+  <% }) %>
+</table>
+</body>
+</html>
