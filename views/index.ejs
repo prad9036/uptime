@@ -1,15 +1,134 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Uptime Dashboard</title>
+  <title>Uptime Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+      margin: 0;
+      padding: 20px;
+    }
+    h1, h2, h3 {
+      color: #ffffff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+    th, td {
+      border: 1px solid #333;
+      padding: 12px;
+      text-align: left;
+    }
+    th {
+      background-color: #1e1e1e;
+    }
+    tr:nth-child(even) {
+      background-color: #1c1c1c;
+    }
+    form {
+      margin-bottom: 20px;
+      background-color: #1e1e1e;
+      padding: 20px;
+      border-radius: 8px;
+    }
+    input[type="text"], select {
+      padding: 10px;
+      border-radius: 4px;
+      border: 1px solid #333;
+      background-color: #2c2c2c;
+      color: #e0e0e0;
+      width: calc(100% - 22px);
+      margin-bottom: 10px;
+    }
+    button, input[type="submit"] {
+      background-color: #4CAF50;
+      color: white;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    button:hover, input[type="submit"]:hover {
+      background-color: #45a049;
+    }
+    .delete-btn {
+      background-color: #f44336;
+    }
+    .delete-btn:hover {
+      background-color: #da190b;
+    }
+    .edit-btn {
+      background-color: #2196F3;
+    }
+    .edit-btn:hover {
+      background-color: #0b7dda;
+    }
+    .steps-btn {
+      background-color: #ff9800;
+    }
+    .steps-btn:hover {
+      background-color: #e68a00;
+    }
+    .modal {
+      display: none; 
+      position: fixed; 
+      z-index: 1; 
+      left: 0;
+      top: 0;
+      width: 100%; 
+      height: 100%; 
+      overflow: auto; 
+      background-color: rgba(0,0,0,0.8);
+    }
+    .modal-content {
+      background-color: #1e1e1e;
+      margin: 10% auto; 
+      padding: 20px;
+      border: 1px solid #888;
+      width: 60%; 
+      border-radius: 8px;
+    }
+    .close, .close-steps {
+      color: #aaa;
+      float: right;
+      font-size: 28px;
+      font-weight: bold;
+    }
+    .close:hover,
+    .close:focus,
+    .close-steps:hover,
+    .close-steps:focus {
+      color: #fff;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    #stepsList li {
+      list-style-type: none;
+      background-color: #2c2c2c;
+      padding: 10px;
+      margin-bottom: 5px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
 </head>
 <body>
 <h1>Uptime Dashboard</h1>
 
 <h2>Add New URL</h2>
 <form method="post" action="/add">
-  <label>URL: <input type="text" name="url" required></label><br>
-  <label>Cron Interval: <input type="text" name="interval" value="0 */5 * * *" required></label><br>
+  <label>URL: <input type="text" name="url" placeholder="https://example.com" required></label><br>
+  <label>Cron Interval: <input type="text" name="interval" value="0 */5 * * *" placeholder="*/5 * * * *" required></label><br>
   <small>Example: `0 */5 * * *` = every 5 hours</small><br>
   <button type="submit">Add</button>
 </form>
@@ -21,6 +140,8 @@
     <th>Cron</th>
     <th>Last Status</th>
     <th>Last Visit</th>
+    <th>Steps</th>
+    <th>Actions</th>
   </tr>
   <% urls.forEach(u => { %>
     <tr>
@@ -28,8 +149,223 @@
       <td><%= u.interval %></td>
       <td><%= u.last_status || '-' %></td>
       <td><%= u.last_visit || '-' %></td>
+      <td><%= u.step_count %></td>
+      <td>
+        <form method="post" action="/delete/<%= u.id %>" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this URL?');">
+          <button type="submit" class="delete-btn">Delete</button>
+        </form>
+        <button class="edit-btn" data-id="<%= u.id %>">Edit</button>
+        <button class="steps-btn" data-id="<%= u.id %>">Manage Steps</button>
+      </td>
     </tr>
   <% }) %>
 </table>
+
+<div id="editModal" class="modal">
+  <div class="modal-content">
+    <span class="close">&times;</span>
+    <h2>Edit URL</h2>
+    <form id="editForm" method="post">
+      <input type="hidden" id="edit-id" name="id">
+      <label>URL: <input type="text" id="edit-url" name="url" required></label><br>
+      <label>Cron Interval: <input type="text" id="edit-interval" name="interval" required></label><br>
+      <button type="submit">Save Changes</button>
+    </form>
+  </div>
+</div>
+
+<div id="stepsModal" class="modal">
+  <div class="modal-content">
+    <span class="close-steps">&times;</span>
+    <h2>Manage Steps for <span id="steps-url-name"></span></h2>
+    <div id="stepsList"></div>
+    <hr>
+    <h3>Add New Step</h3>
+    <form id="addStepForm" method="post">
+      <input type="hidden" id="step-url-id" name="url_id">
+      <label>Action:
+        <select name="action" id="action-type">
+          <option value="open">Open URL</option>
+          <option value="wait">Wait</option>
+          <option value="scroll">Scroll</option>
+          <option value="zoom">Zoom</option>
+          <option value="screenshot">Screenshot</option>
+          <option value="reload">Reload</option>
+        </select>
+      </label>
+      <div id="param1-group">
+        <label id="param1-label">Param 1: <input type="text" name="param1" id="param1-input"></label>
+      </div>
+      <div id="param2-group">
+        <label id="param2-label">Param 2: <input type="text" name="param2" id="param2-input"></label>
+      </div>
+      <button type="submit">Add Step</button>
+    </form>
+  </div>
+</div>
+
+<style>
+.modal {
+  display: none; 
+  position: fixed; 
+  z-index: 1; 
+  left: 0;
+  top: 0;
+  width: 100%; 
+  height: 100%; 
+  overflow: auto; 
+  background-color: rgb(0,0,0); 
+  background-color: rgba(0,0,0,0.4); 
+}
+
+.modal-content {
+  background-color: #fefefe;
+  margin: 15% auto; 
+  padding: 20px;
+  border: 1px solid #888;
+  width: 80%; 
+}
+
+.close {
+  color: #aaa;
+  float: right;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.close:hover,
+.close:focus {
+  color: black;
+  text-decoration: none;
+  cursor: pointer;
+}
+</style>
+
+<script>
+const modal = document.getElementById('editModal');
+const span = document.getElementsByClassName("close")[0];
+const editForm = document.getElementById('editForm');
+const editId = document.getElementById('edit-id');
+const editUrl = document.getElementById('edit-url');
+const editInterval = document.getElementById('edit-interval');
+
+const stepsModal = document.getElementById('stepsModal');
+const closeSteps = document.getElementsByClassName("close-steps")[0];
+const stepsList = document.getElementById('stepsList');
+const addStepForm = document.getElementById('addStepForm');
+const stepUrlId = document.getElementById('step-url-id');
+const stepsUrlName = document.getElementById('steps-url-name');
+
+document.querySelectorAll('.edit-btn').forEach(button => {
+  button.addEventListener('click', (e) => {
+    const row = e.target.closest('tr');
+    const url = row.children[0].innerText;
+    const interval = row.children[1].innerText;
+    const id = e.target.dataset.id;
+
+    editUrl.value = url;
+    editInterval.value = interval;
+    editForm.action = `/edit/${id}`;
+    
+    modal.style.display = "block";
+  });
+});
+
+document.querySelectorAll('.steps-btn').forEach(button => {
+  button.addEventListener('click', async (e) => {
+    const id = e.target.dataset.id;
+    const url = e.target.closest('tr').children[0].innerText;
+    
+    stepUrlId.value = id;
+    addStepForm.action = `/step/add/${id}`;
+    stepsUrlName.innerText = url;
+
+    const response = await fetch(`/steps/${id}`);
+    const steps = await response.json();
+    
+    stepsList.innerHTML = '';
+    steps.forEach(step => {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        ${step.action}: ${step.param1 || ''} ${step.param2 || ''}
+        <form method="post" action="/step/delete/${step.id}" style="display:inline; margin-left: 10px;" onsubmit="return confirm('Are you sure you want to delete this step?');">
+          <button type="submit" class="delete-btn">Delete</button>
+        </form>
+      `;
+      stepsList.appendChild(li);
+    });
+
+    stepsModal.style.display = "block";
+  });
+});
+
+span.onclick = function() {
+  modal.style.display = "none";
+}
+
+closeSteps.onclick = function() {
+  stepsModal.style.display = "none";
+}
+
+window.onclick = function(event) {
+  if (event.target == modal || event.target == stepsModal) {
+    modal.style.display = "none";
+    stepsModal.style.display = "none";
+  }
+}
+
+const actionType = document.getElementById('action-type');
+const param1Group = document.getElementById('param1-group');
+const param1Label = document.getElementById('param1-label');
+const param1Input = document.getElementById('param1-input');
+const param2Group = document.getElementById('param2-group');
+const param2Label = document.getElementById('param2-label');
+const param2Input = document.getElementById('param2-input');
+
+actionType.addEventListener('change', (e) => {
+  const action = e.target.value;
+  param1Group.style.display = 'block';
+  param2Group.style.display = 'block';
+  param1Input.value = '';
+  param2Input.value = '';
+
+  switch (action) {
+    case 'open':
+      param1Label.innerHTML = 'URL:';
+      param1Input.placeholder = 'https://example.com';
+      param2Group.style.display = 'none';
+      break;
+    case 'wait':
+      param1Label.innerHTML = 'Milliseconds:';
+      param1Input.placeholder = '1000';
+      param2Group.style.display = 'none';
+      break;
+    case 'scroll':
+      param1Label.innerHTML = 'X Coordinate:';
+      param1Input.placeholder = '0';
+      param2Label.innerHTML = 'Y Coordinate:';
+      param2Input.placeholder = '0';
+      break;
+    case 'zoom':
+      param1Label.innerHTML = 'Zoom Level:';
+      param1Input.placeholder = '1.5';
+      param2Group.style.display = 'none';
+      break;
+    case 'screenshot':
+      param1Label.innerHTML = 'Filename:';
+      param1Input.placeholder = 'screenshot.png';
+      param2Group.style.display = 'none';
+      break;
+    case 'reload':
+      param1Group.style.display = 'none';
+      param2Group.style.display = 'none';
+      break;
+  }
+});
+
+// Trigger change event on load to set initial state
+actionType.dispatchEvent(new Event('change'));
+</script>
+
 </body>
 </html>
